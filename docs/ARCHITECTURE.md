@@ -38,9 +38,13 @@ The outbox is the event table itself: event acceptance and pending state are com
 - A periodic scan is simple but may enqueue duplicate IDs. At higher volume, add a claimable dispatch queue/outbox state to reduce duplicate queue work and measure queue lag.
 - Dashboard polls every 1.5 seconds while visible. SSE can reduce repetitive polling later.
 - Receipt insertion represents the sample business effect. For a real consumer, perform its business update and deduplication in the same transaction.
-- Signing secrets are not returned by the API, but this local MVP stores them as database fields. Encrypt them with managed keys before a public deployment.
-- Temporary demo sessions expire in 24 hours. The purge command removes expired generated users and cascades their data; schedule it on a host when publicly deployed.
-- DRF throttling uses the local process cache in this MVP. Use a shared cache and ingress limits before public hosting.
+- Endpoint signing keys are derived from the deployment master key with a domain-separated HMAC. They are not returned by the API or stored in plaintext database fields. Rotating the master key rotates all managed receivers.
+- Temporary demo sessions expire in 24 hours. Celery beat runs the purge command hourly and cascades expired demo data.
+- Public production uses shared Redis throttling and a private BFF proxy key. Local development keeps the process cache unless production mode is enabled.
+
+## Free demo deployment
+
+`run_cloud.py` runs the API and one Celery worker with embedded beat in a single Linux container. This allows PostgreSQL + Redis + app to fit Railway Free's three-service limit. The supervisor shuts down all children if any child exits. Keep one replica; process isolation and independent scaling are deliberately traded for a smaller demo footprint. Credit exhaustion and service sleep can interrupt availability. See `docs/DEPLOYMENT.md`.
 
 ## Future work driven by evidence
 

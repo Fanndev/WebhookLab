@@ -9,6 +9,21 @@ async function proxy(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ) {
+  const hosted = process.env.VERCEL === '1'
+  const proxySecret = process.env.BACKEND_PROXY_SECRET
+  if (
+    hosted &&
+    (!process.env.BACKEND_URL || !process.env.APP_ORIGIN || !proxySecret)
+  )
+    return NextResponse.json(
+      { error: 'The demo is waiting for its backend configuration.' },
+      { status: 503 },
+    )
+  if (hosted && !backend.startsWith('https://'))
+    return NextResponse.json(
+      { error: 'A secure backend connection is required.' },
+      { status: 503 },
+    )
   const { path } = await context.params
   const resource = path.join('/')
   const isSession = resource === 'session' && request.method === 'POST'
@@ -49,11 +64,12 @@ async function proxy(
         method: request.method,
         headers: {
           'Content-Type': 'application/json',
+          ...(proxySecret ? { 'X-WebhookLab-Proxy-Key': proxySecret } : {}),
           ...(token && !isSession ? { Authorization: `Token ${token}` } : {}),
         },
         body,
         cache: 'no-store',
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(25000),
       },
     )
     const data = await response.json()
@@ -62,7 +78,7 @@ async function proxy(
       result.cookies.set('webhooklab_session', data.token, {
         httpOnly: true,
         sameSite: 'lax',
-        secure: process.env.COOKIE_SECURE === '1',
+        secure: hosted || process.env.COOKIE_SECURE === '1',
         path: '/',
         maxAge: 86400,
       })
@@ -74,7 +90,9 @@ async function proxy(
     })
   } catch {
     return NextResponse.json(
-      { error: 'API unavailable. Check that the Django service is running.' },
+      {
+        error: 'The delivery API is temporarily unavailable. Please try again.',
+      },
       { status: 503 },
     )
   }
@@ -83,3 +101,4 @@ async function proxy(
 export const GET = proxy
 export const POST = proxy
 export const PATCH = proxy
+export const maxDuration = 60

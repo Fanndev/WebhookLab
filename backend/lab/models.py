@@ -4,6 +4,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from .domain import DeliveryStatus
 
@@ -33,7 +34,14 @@ class Endpoint(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.OneToOneField(Project, on_delete=models.CASCADE, related_name="endpoint")
     mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.FLAKY)
-    secret = models.CharField(max_length=64, default=signing_secret, editable=False)
+
+    @property
+    def secret(self):
+        # Separate endpoint keys without storing recoverable signing secrets in the database.
+        # Rotating DJANGO_SECRET_KEY rotates all managed receiver keys.
+        return salted_hmac(
+            "webhooklab.endpoint.signing.v1", str(self.id), algorithm="sha256"
+        ).hexdigest()
 
 
 class Event(models.Model):
@@ -59,7 +67,8 @@ class Event(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["endpoint", "idempotency_key"], name="unique_endpoint_idempotency"
+                fields=["endpoint", "idempotency_key"],
+                name="unique_endpoint_idempotency",
             )
         ]
         indexes = [models.Index(fields=["status", "next_attempt_at"])]

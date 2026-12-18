@@ -6,6 +6,8 @@ Built by fanndev as an original portfolio and interview project. This MVP uses s
 
 ## Run with Docker
 
+For the public interview demo setup, see [Vercel + Railway Free deployment](docs/DEPLOYMENT.md). It combines API/worker/beat in one single-replica container to fit three Railway services. Availability is limited by free hosting credits.
+
 Prerequisites: Docker Desktop running with Linux containers. From this directory:
 
 ```sh
@@ -116,4 +118,4 @@ Python formatting: install `backend/requirements-dev.txt`, then `ruff check back
 
 Authentication is a temporary personal demo session, not a user registration/password system. Each project has one managed receiver; arbitrary external callback URLs and third-party payment integrations are outside this version. The receiver's business effect is a stored receipt, not a financial transaction. Dashboard updates use polling rather than WebSockets.
 
-Public hosting needs a backend/worker host in addition to the frontend. Before exposing it publicly: configure real secrets, `DEBUG=0`, exact allowed hosts/origin, HTTPS + `COOKIE_SECURE=1`, shared rate limiting, scheduled sandbox cleanup (`purge_demo_sessions`), encrypted signing-secret storage, and deployment-specific queue monitoring. The supplied Compose configuration is for local development and interview demonstrations.
+Public hosting needs a backend/worker host in addition to the frontend. Production now requires PostgreSQL, Redis, a random master key, and a separate BFF proxy key. It uses shared Redis rate limiting, HTTPS and secure cookies, hourly sandbox cleanup, and derived endpoint signing keys instead of plaintext signing-secret fields. Follow [DEPLOYMENT.md](docs/DEPLOYMENT.md) for exact settings, resource limits, and verification. The supplied Compose configuration remains for local development and interview demonstrations.

@@ -4,6 +4,8 @@ The dashboard calls Next.js at `/api/*` without trailing slashes. The BFF calls 
 
 The direct Django endpoints use token authentication except health, session creation, and the HMAC-authenticated receiver.
 
+In production, application routes (including session creation) additionally require `X-WebhookLab-Proxy-Key`, supplied only by the Next.js BFF. Healthchecks and HMAC-authenticated receiver routes are exempt. Browser requests use the BFF; the proxy key is never exposed through a `NEXT_PUBLIC_` variable.
+
 | Method | Dashboard endpoint | Purpose |
 |---|---|---|
 | POST | `/api/session` | Create a 24-hour personal sandbox; sets an HttpOnly cookie |

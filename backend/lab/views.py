@@ -2,8 +2,9 @@ import time
 import uuid
 
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.shortcuts import get_object_or_404
+from redis.exceptions import RedisError
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import (
     api_view,
@@ -29,11 +30,20 @@ from .signatures import verify_signature
 
 
 @api_view(["GET"])
+@authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([])
 def health(request):
+    from django.core.cache import cache
     from django.db import connection
 
-    connection.ensure_connection()
+    try:
+        connection.ensure_connection()
+        cache.set("healthcheck", "ok", timeout=10)
+        if cache.get("healthcheck") != "ok":
+            raise RuntimeError("Cache unavailable")
+    except (DatabaseError, RedisError, RuntimeError):
+        return Response({"status": "unavailable"}, status=503)
     return Response({"status": "ok", "service": "WebhookLab API", "database": connection.vendor})
 
 
@@ -65,7 +75,11 @@ def workspace(request):
             "projects": ProjectSerializer(projects_for(request.user), many=True).data,
             "events": EventSerializer(queryset[:100], many=True).data,
             "counts": counts,
-            "session": {"name": "Personal sandbox", "event_limit": 100, "project_limit": 5},
+            "session": {
+                "name": "Personal sandbox",
+                "event_limit": 100,
+                "project_limit": 5,
+            },
         }
     )
 
@@ -136,7 +150,9 @@ def receiver(request, endpoint_id):
     if endpoint.mode == Endpoint.Mode.TIMEOUT:
         time.sleep(3)
         return Response(
-            {"error": "Simulated slow receiver; no effect committed."}, status=504, headers=headers
+            {"error": "Simulated slow receiver; no effect committed."},
+            status=504,
+            headers=headers,
         )
     if endpoint.mode == Endpoint.Mode.REJECT:
         return Response({"error": "Simulated validation failure."}, status=400, headers=headers)
