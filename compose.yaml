@@ -1,0 +1,79 @@
+name: webhooklab
+
+x-backend: &backend
+  build: ./backend
+  image: webhooklab-api:local
+  environment: &backend-env
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-development-only-change-before-deploying}
+    DEBUG: ${DEBUG:-1}
+    DATABASE_URL: postgresql://webhooklab:${POSTGRES_PASSWORD:-webhooklab-local-only}@postgres:5432/webhooklab
+    REDIS_URL: redis://redis:6379/0
+    SIMULATOR_BASE_URL: http://api:8000
+    ALLOWED_HOSTS: localhost,127.0.0.1,api,testserver
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: webhooklab
+      POSTGRES_USER: webhooklab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-webhooklab-local-only}
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U webhooklab"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:56379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  migrate:
+    <<: *backend
+    command: python manage.py migrate --noinput
+  api:
+    <<: *backend
+    ports: ["127.0.0.1:8010:8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/')"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  worker:
+    <<: *backend
+    command: celery -A config worker --loglevel=info --concurrency=2
+    depends_on:
+      api:
+        condition: service_healthy
+  beat:
+    <<: *backend
+    command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      api:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    environment:
+      BACKEND_URL: http://api:8000
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

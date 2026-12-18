@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+db.sqlite3*
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+*.tsbuildinfo
+.DS_Store
+output/
+.ruff_cache/
